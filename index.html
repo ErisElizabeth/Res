@@ -270,7 +270,7 @@ The orbital station hummed quietly above the blue horizon. Every morning, the cr
 
           <div class="control-group">
             <div class="control-header">
-              <label for="genLen">Generate Length</label>
+              <label for="genLen">Output Length (tokens)</label>
               <span id="genLenVal" class="val-badge">150</span>
             </div>
             <input
@@ -280,7 +280,11 @@ The orbital station hummed quietly above the blue horizon. Every morning, the cr
               max="400"
               step="10"
               value="150"
+              aria-describedby="genLenHelp"
             />
+            <span id="genLenHelp" class="stats">
+              Includes the starting context.
+            </span>
           </div>
         </div>
 
@@ -415,9 +419,11 @@ The orbital station hummed quietly above the blue horizon. Every morning, the cr
         return { picked, distribution };
       }
 
-      // 4. INFERENCE (Step 1 Token)
-      function stepOnce() {
-        if (startKeys.length === 0) return;
+      // 4. INFERENCE
+      // Advance model state without updating the DOM. Full generation can call
+      // this repeatedly and render only the final result; stepping renders once.
+      function advanceModel() {
+        if (startKeys.length === 0) return null;
 
         const mode = modeEl.value;
         const n = parseInt(contextLenEl.value, 10);
@@ -443,8 +449,34 @@ The orbital station hummed quietly above the blue horizon. Every morning, the cr
         const { picked, distribution } = sampleNextToken(nextMap, temperature);
         currentTokens.push(picked);
 
-        outputEl.textContent = detokenize(currentTokens, mode);
-        renderViz(key.split(SEP), distribution, picked, mode);
+        return { contextTokens: key.split(SEP), distribution, picked, mode };
+      }
+
+      function renderOutput(step) {
+        outputEl.textContent = detokenize(currentTokens, step.mode);
+        renderViz(step.contextTokens, step.distribution, step.picked, step.mode);
+      }
+
+      function stepOnce() {
+        const step = advanceModel();
+        if (step) renderOutput(step);
+      }
+
+      function generateFullText() {
+        currentTokens = [];
+        const targetLength = parseInt(genLenEl.value, 10);
+        let lastStep = null;
+
+        // Count the seed toward the requested total, rather than adding N extra
+        // tokens. The slider minimum (20) exceeds the largest seed length (8).
+        while (currentTokens.length < targetLength) {
+          const step = advanceModel();
+          if (!step) return; // An empty or too-short corpus cannot generate.
+          lastStep = step;
+        }
+
+        // Only the final output and last-step distribution need DOM updates.
+        if (lastStep) renderOutput(lastStep);
       }
 
       // 5. VISUALIZER
@@ -461,23 +493,44 @@ The orbital station hummed quietly above the blue horizon. Every morning, the cr
             : `"${contextTokens.join(" ")}"`;
         contextLabelEl.textContent = `Context: ${displayCtx}`;
 
-        // Show top 8 candidates
-        const top = distribution.slice(0, 8);
-        vizEl.innerHTML = top
-          .map((item) => {
-            const pct = (item.prob * 100).toFixed(1);
-            const isPicked = item.token === picked ? "picked" : "";
-            return `
-          <div class="viz-row">
-            <div class="token-pill" title="${item.token}">${formatTokenForDisplay(item.token)}</div>
-            <div class="bar-track">
-              <div class="bar-fill ${isPicked}" style="width: ${pct}%"></div>
-            </div>
-            <div>${pct}%</div>
-          </div>
-        `;
-          })
-          .join("");
+        // Corpus tokens are untrusted text. Assign text and tooltip properties
+        // directly so quotes or HTML in a token cannot create markup or handlers.
+        const rows = distribution.slice(0, 8).map((item) => {
+          const pct = (item.prob * 100).toFixed(1);
+          const row = document.createElement("div");
+          row.className = "viz-row";
+
+          const tokenPill = document.createElement("div");
+          tokenPill.className = "token-pill";
+          tokenPill.title = item.token;
+          tokenPill.textContent = formatTokenForDisplay(item.token);
+
+          const track = document.createElement("div");
+          track.className = "bar-track";
+          const fill = document.createElement("div");
+          fill.className =
+            item.token === picked ? "bar-fill picked" : "bar-fill";
+          fill.style.width = `${pct}%`;
+          track.appendChild(fill);
+
+          const percentage = document.createElement("div");
+          percentage.textContent = `${pct}%`;
+          row.append(tokenPill, track, percentage);
+          return row;
+        });
+        vizEl.replaceChildren(...rows);
+      }
+
+      function resetOutput(message = "Output cleared.") {
+        // Keep internal tokens, visible output, and the chart in the same state.
+        // Retraining and the Reset button both use this path to avoid stale UI.
+        currentTokens = [];
+        outputEl.textContent = "";
+        contextLabelEl.textContent = "";
+        const placeholder = document.createElement("span");
+        placeholder.className = "subtitle";
+        placeholder.textContent = message;
+        vizEl.replaceChildren(placeholder);
       }
 
       // EVENT LISTENERS
@@ -485,7 +538,9 @@ The orbital station hummed quietly above the blue horizon. Every morning, the cr
         contextValEl.textContent = contextLenEl.value;
         tempValEl.textContent = parseFloat(tempEl.value).toFixed(1);
         genLenValEl.textContent = genLenEl.value;
-        currentTokens = [];
+        resetOutput(
+          "Model updated. Generate text or step to inspect probabilities.",
+        );
         trainModel();
       }
 
@@ -505,19 +560,12 @@ The orbital station hummed quietly above the blue horizon. Every morning, the cr
 
       document.getElementById("btnStep").addEventListener("click", stepOnce);
 
-      document.getElementById("btnGenerate").addEventListener("click", () => {
-        currentTokens = [];
-        const steps = parseInt(genLenEl.value, 10);
-        for (let i = 0; i < steps; i++) {
-          stepOnce();
-        }
-      });
+      document
+        .getElementById("btnGenerate")
+        .addEventListener("click", generateFullText);
 
       document.getElementById("btnReset").addEventListener("click", () => {
-        currentTokens = [];
-        outputEl.textContent = "";
-        contextLabelEl.textContent = "";
-        vizEl.innerHTML = '<span class="subtitle">Output cleared.</span>';
+        resetOutput();
       });
 
       // Initial train on load
