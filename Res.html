@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Markov Chain Language Model Lab</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #1e293b;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --accent-hover: #0ea5e9;
+        --border: #334155;
+        --bar-bg: #0f172a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 1.5rem;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+
+      .container {
+        max-width: 960px;
+        margin: 0 auto;
+        display: grid;
+        gap: 1.25rem;
+      }
+
+      h1 {
+        margin: 0 0 0.25rem 0;
+        font-size: 1.6rem;
+      }
+
+      .subtitle {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1.25rem;
+      }
+
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.4rem;
+        font-size: 0.95rem;
+      }
+
+      textarea {
+        width: 100%;
+        min-height: 140px;
+        padding: 0.75rem;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9rem;
+        resize: vertical;
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1.25rem;
+        margin-top: 1rem;
+      }
+
+      .control-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+      }
+
+      .control-header {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+      }
+
+      .val-badge {
+        color: var(--accent);
+        font-weight: 700;
+        font-family: ui-monospace, monospace;
+      }
+
+      select,
+      input[type="range"] {
+        width: 100%;
+        cursor: pointer;
+      }
+
+      select {
+        padding: 0.45rem;
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        font-size: 0.9rem;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 1.25rem;
+      }
+
+      button {
+        padding: 0.65rem 1.15rem;
+        border: none;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 0.95rem;
+        cursor: pointer;
+        background: var(--accent);
+        color: #0f172a;
+        transition: background 0.15s;
+      }
+
+      button:hover {
+        background: var(--accent-hover);
+      }
+
+      button.secondary {
+        background: transparent;
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+
+      button.secondary:hover {
+        background: var(--border);
+      }
+
+      .output-box {
+        min-height: 110px;
+        padding: 1rem;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.95rem;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .stats {
+        margin-top: 0.6rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      .viz-list {
+        display: grid;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+      }
+
+      .viz-row {
+        display: grid;
+        grid-template-columns: 110px 1fr 60px;
+        align-items: center;
+        gap: 0.75rem;
+        font-family: ui-monospace, monospace;
+        font-size: 0.85rem;
+      }
+
+      .token-pill {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        padding: 0.2rem 0.45rem;
+        border-radius: 4px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .bar-track {
+        height: 16px;
+        background: var(--bar-bg);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+
+      .bar-fill {
+        height: 100%;
+        background: var(--accent);
+        transition: width 0.2s ease;
+      }
+
+      .bar-fill.picked {
+        background: #4ade80;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Markov Chain Language Model Lab</h1>
+        <p class="subtitle">
+          Experiment with tokenization, context windows (N-grams), and
+          temperature sampling.
+        </p>
+      </header>
+
+      <section class="panel">
+        <label for="corpus">Training Text (Corpus)</label>
+        <textarea id="corpus">
+The orbital station hummed quietly above the blue horizon. Every morning, the crew checked the solar arrays, calibrated the optical sensors, and logged telemetry from the outer probes. When the signal arrived from the deep relay, the navigation computer flagged an unusual harmonic pattern. The engineers gathered around the main console, tracing the waveform across the display. Sometimes the cosmos speaks in static; sometimes it speaks in math. The crew adjusted the receiver, narrowed the frequency band, and listened to the steady pulse echoing across the dark.</textarea
+        >
+
+        <div class="controls">
+          <div class="control-group">
+            <div class="control-header">
+              <label for="mode">Tokenization</label>
+            </div>
+            <select id="mode">
+              <option value="char">Character-level</option>
+              <option value="word">Word-level</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label for="contextLen">Context Length (N)</label>
+              <span id="contextVal" class="val-badge">3</span>
+            </div>
+            <input
+              id="contextLen"
+              type="range"
+              min="1"
+              max="8"
+              step="1"
+              value="3"
+            />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label for="temp">Temperature</label>
+              <span id="tempVal" class="val-badge">1.0</span>
+            </div>
+            <input
+              id="temp"
+              type="range"
+              min="0.1"
+              max="2.5"
+              step="0.1"
+              value="1.0"
+            />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label for="genLen">Generate Length</label>
+              <span id="genLenVal" class="val-badge">150</span>
+            </div>
+            <input
+              id="genLen"
+              type="range"
+              min="20"
+              max="400"
+              step="10"
+              value="150"
+            />
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="btnGenerate">Generate Full Text</button>
+          <button id="btnStep" class="secondary">Step +1 Token</button>
+          <button id="btnReset" class="secondary">Reset Output</button>
+        </div>
+        <div id="modelStats" class="stats"></div>
+      </section>
+
+      <section class="panel">
+        <label>Generated Output</label>
+        <div id="output" class="output-box"></div>
+      </section>
+
+      <section class="panel">
+        <label
+          >Last Step Probability Distribution
+          <span id="contextLabel" class="val-badge"></span
+        ></label>
+        <div id="viz" class="viz-list">
+          <span class="subtitle"
+            >Click "Step +1 Token" or "Generate Full Text" to inspect candidate
+            probabilities.</span
+          >
+        </div>
+      </section>
+    </div>
+
+    <script>
+      // DOM Elements
+      const corpusEl = document.getElementById("corpus");
+      const modeEl = document.getElementById("mode");
+      const contextLenEl = document.getElementById("contextLen");
+      const tempEl = document.getElementById("temp");
+      const genLenEl = document.getElementById("genLen");
+
+      const contextValEl = document.getElementById("contextVal");
+      const tempValEl = document.getElementById("tempVal");
+      const genLenValEl = document.getElementById("genLenVal");
+      const modelStatsEl = document.getElementById("modelStats");
+      const outputEl = document.getElementById("output");
+      const vizEl = document.getElementById("viz");
+      const contextLabelEl = document.getElementById("contextLabel");
+
+      // Model State
+      let transitions = new Map(); // contextKey -> Map(nextToken -> count)
+      let startKeys = [];
+      let currentTokens = [];
+      const SEP = "\u0000"; // Safe delimiter for joining word tokens into a key
+
+      // 1. TOKENIZER
+      function tokenize(text, mode) {
+        if (mode === "char") {
+          return text.split("");
+        }
+        // Word-level: split on whitespace, ignore empty strings
+        return text.trim().split(/\s+/).filter(Boolean);
+      }
+
+      function detokenize(tokens, mode) {
+        return mode === "char" ? tokens.join("") : tokens.join(" ");
+      }
+
+      // 2. TRAINING (Counting N-grams)
+      function trainModel() {
+        const mode = modeEl.value;
+        const n = parseInt(contextLenEl.value, 10);
+        const tokens = tokenize(corpusEl.value, mode);
+
+        transitions = new Map();
+        startKeys = [];
+
+        if (tokens.length <= n) {
+          modelStatsEl.textContent =
+            "Corpus is too short for this context length.";
+          return;
+        }
+
+        for (let i = 0; i <= tokens.length - n - 1; i++) {
+          const key = tokens.slice(i, i + n).join(SEP);
+          const nextToken = tokens[i + n];
+
+          if (!transitions.has(key)) {
+            transitions.set(key, new Map());
+            startKeys.push(key);
+          }
+
+          const nextMap = transitions.get(key);
+          nextMap.set(nextToken, (nextMap.get(nextToken) || 0) + 1);
+        }
+
+        const uniqueTokens = new Set(tokens).size;
+        modelStatsEl.textContent = `Trained on ${tokens.length} tokens | Vocab size: ${uniqueTokens} | Unique contexts: ${transitions.size}`;
+      }
+
+      // 3. TEMPERATURE SAMPLING
+      // Scales probabilities using p_i^(1/T), mathematically equivalent to softmax(log(p_i) / T)
+      function sampleNextToken(nextMap, temperature) {
+        const entries = Array.from(nextMap.entries());
+        const totalCount = entries.reduce((sum, [, count]) => sum + count, 0);
+
+        // Apply temperature scaling
+        const scaled = entries.map(([token, count]) => {
+          const prob = count / totalCount;
+          const weight = Math.pow(prob, 1 / temperature);
+          return { token, rawProb: prob, weight };
+        });
+
+        // Normalize weights to sum to 1.0
+        const weightSum = scaled.reduce((sum, item) => sum + item.weight, 0);
+        const distribution = scaled.map((item) => ({
+          token: item.token,
+          prob: item.weight / weightSum,
+        }));
+
+        // Sort highest probability first for cleaner visualization
+        distribution.sort((a, b) => b.prob - a.prob);
+
+        // Weighted random pick
+        let r = Math.random();
+        let picked = distribution[distribution.length - 1].token;
+        for (const item of distribution) {
+          r -= item.prob;
+          if (r <= 0) {
+            picked = item.token;
+            break;
+          }
+        }
+
+        return { picked, distribution };
+      }
+
+      // 4. INFERENCE (Step 1 Token)
+      function stepOnce() {
+        if (startKeys.length === 0) return;
+
+        const mode = modeEl.value;
+        const n = parseInt(contextLenEl.value, 10);
+        const temperature = parseFloat(tempEl.value);
+
+        // Seed the output if empty
+        if (currentTokens.length < n) {
+          const randomStart =
+            startKeys[Math.floor(Math.random() * startKeys.length)];
+          currentTokens = randomStart.split(SEP);
+        }
+
+        // Look up current context
+        let key = currentTokens.slice(-n).join(SEP);
+        let nextMap = transitions.get(key);
+
+        // Fallback if we hit a dead-end (the very end of the training text)
+        if (!nextMap) {
+          key = startKeys[Math.floor(Math.random() * startKeys.length)];
+          nextMap = transitions.get(key);
+        }
+
+        const { picked, distribution } = sampleNextToken(nextMap, temperature);
+        currentTokens.push(picked);
+
+        outputEl.textContent = detokenize(currentTokens, mode);
+        renderViz(key.split(SEP), distribution, picked, mode);
+      }
+
+      // 5. VISUALIZER
+      function formatTokenForDisplay(token) {
+        if (token === " ") return "␣ (space)";
+        if (token === "\n") return "↵ (newline)";
+        return token;
+      }
+
+      function renderViz(contextTokens, distribution, picked, mode) {
+        const displayCtx =
+          mode === "char"
+            ? `"${contextTokens.join("")}"`
+            : `"${contextTokens.join(" ")}"`;
+        contextLabelEl.textContent = `Context: ${displayCtx}`;
+
+        // Show top 8 candidates
+        const top = distribution.slice(0, 8);
+        vizEl.innerHTML = top
+          .map((item) => {
+            const pct = (item.prob * 100).toFixed(1);
+            const isPicked = item.token === picked ? "picked" : "";
+            return `
+          <div class="viz-row">
+            <div class="token-pill" title="${item.token}">${formatTokenForDisplay(item.token)}</div>
+            <div class="bar-track">
+              <div class="bar-fill ${isPicked}" style="width: ${pct}%"></div>
+            </div>
+            <div>${pct}%</div>
+          </div>
+        `;
+          })
+          .join("");
+      }
+
+      // EVENT LISTENERS
+      function syncLabelsAndRetrain() {
+        contextValEl.textContent = contextLenEl.value;
+        tempValEl.textContent = parseFloat(tempEl.value).toFixed(1);
+        genLenValEl.textContent = genLenEl.value;
+        currentTokens = [];
+        trainModel();
+      }
+
+      corpusEl.addEventListener("input", syncLabelsAndRetrain);
+      modeEl.addEventListener("change", () => {
+        // Adjust default N when switching between char and word modes
+        contextLenEl.value = modeEl.value === "word" ? 2 : 3;
+        syncLabelsAndRetrain();
+      });
+      contextLenEl.addEventListener("input", syncLabelsAndRetrain);
+      tempEl.addEventListener("input", () => {
+        tempValEl.textContent = parseFloat(tempEl.value).toFixed(1);
+      });
+      genLenEl.addEventListener("input", () => {
+        genLenValEl.textContent = genLenEl.value;
+      });
+
+      document.getElementById("btnStep").addEventListener("click", stepOnce);
+
+      document.getElementById("btnGenerate").addEventListener("click", () => {
+        currentTokens = [];
+        const steps = parseInt(genLenEl.value, 10);
+        for (let i = 0; i < steps; i++) {
+          stepOnce();
+        }
+      });
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        currentTokens = [];
+        outputEl.textContent = "";
+        contextLabelEl.textContent = "";
+        vizEl.innerHTML = '<span class="subtitle">Output cleared.</span>';
+      });
+
+      // Initial train on load
+      syncLabelsAndRetrain();
+    </script>
+  </body>
+</html>
